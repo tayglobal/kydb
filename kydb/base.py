@@ -167,7 +167,10 @@ class BaseDB(ObjDBMixin, KYDBInterface):
     def refresh(self, key=None):
         """ Implements refresh in KYDBInterface """
         if key:
-            del self._cache[key]
+            # The cache is keyed by full path (see read/set), so a
+            # relative and an absolute spelling of a key flush the same
+            # entry. Refreshing a key that was never cached is a no-op.
+            self._cache.pop(self._get_full_path(key), None)
         else:
             self._cache = {}
 
@@ -183,13 +186,21 @@ class BaseDB(ObjDBMixin, KYDBInterface):
     def read(self, key: str, reload=False):
         """ Implements read in KYDBInterface """
         path = self._get_full_path(key)
-        res = None if reload else self._cache.get(path)
-        if not res:
-            res = self._deserialise(self.get_raw(path))
-            if self.is_data_dbobj(res):
-                res = self.read_dbobj(res)
+        # Membership, not truthiness: a cached {} / 0 / '' / None is a hit.
+        # (``if not res`` re-read every empty dict from the backend, e.g.
+        # an empty /rewards/stars once per DbObj built.)
+        if not reload and path in self._cache:
+            return self._cache[path]
 
-        self._cache[key] = res
+        res = self._deserialise(self.get_raw(path))
+        if self.is_data_dbobj(res):
+            res = self.read_dbobj(res)
+
+        # Store under the same full path we looked up. Storing under
+        # ``key`` meant a DB with a base path (or a key without a leading
+        # slash) never got a cache hit, so e.g. every db_obj_new re-read
+        # /.configs/objdb from the backend.
+        self._cache[path] = res
         return res
 
     def mkdir(self, folder: str):
@@ -360,8 +371,7 @@ class BaseDB(ObjDBMixin, KYDBInterface):
         if not self.exists(key):
             raise KeyError('Cannot delete non-existence: ' + key)
 
-        if key in self._cache:
-            del self._cache[key]
+        self._cache.pop(self._get_full_path(key), None)
 
         self.delete_raw(self._get_full_path(key))
 
