@@ -167,7 +167,10 @@ class BaseDB(ObjDBMixin, KYDBInterface):
     def refresh(self, key=None):
         """ Implements refresh in KYDBInterface """
         if key:
-            del self._cache[key]
+            # The cache is keyed by full path (see read/set), so a
+            # relative and an absolute spelling of a key flush the same
+            # entry. Refreshing a key that was never cached is a no-op.
+            self._cache.pop(self._get_full_path(key), None)
         else:
             self._cache = {}
 
@@ -189,7 +192,11 @@ class BaseDB(ObjDBMixin, KYDBInterface):
             if self.is_data_dbobj(res):
                 res = self.read_dbobj(res)
 
-        self._cache[key] = res
+        # Store under the same full path we looked up. Storing under
+        # ``key`` meant a DB with a base path (or a key without a leading
+        # slash) never got a cache hit, so e.g. every db_obj_new re-read
+        # /.configs/objdb from the backend.
+        self._cache[path] = res
         return res
 
     def mkdir(self, folder: str):
@@ -360,8 +367,7 @@ class BaseDB(ObjDBMixin, KYDBInterface):
         if not self.exists(key):
             raise KeyError('Cannot delete non-existence: ' + key)
 
-        if key in self._cache:
-            del self._cache[key]
+        self._cache.pop(self._get_full_path(key), None)
 
         self.delete_raw(self._get_full_path(key))
 
