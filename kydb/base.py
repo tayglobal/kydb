@@ -186,11 +186,15 @@ class BaseDB(ObjDBMixin, KYDBInterface):
     def read(self, key: str, reload=False):
         """ Implements read in KYDBInterface """
         path = self._get_full_path(key)
-        res = None if reload else self._cache.get(path)
-        if not res:
-            res = self._deserialise(self.get_raw(path))
-            if self.is_data_dbobj(res):
-                res = self.read_dbobj(res)
+        # Membership, not truthiness: a cached {} / 0 / '' / None is a hit.
+        # (``if not res`` re-read every empty dict from the backend, e.g.
+        # an empty /rewards/stars once per DbObj built.)
+        if not reload and path in self._cache:
+            return self._cache[path]
+
+        res = self._deserialise(self.get_raw(path))
+        if self.is_data_dbobj(res):
+            res = self.read_dbobj(res)
 
         # Store under the same full path we looked up. Storing under
         # ``key`` meant a DB with a base path (or a key without a leading

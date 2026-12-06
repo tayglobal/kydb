@@ -107,3 +107,20 @@ def test_delete_evicts_cache_with_base_path(based_db):
     assert not db.exists('/gone')
     with pytest.raises(KeyError):
         db['/gone']
+
+
+@pytest.mark.parametrize('empty', [{}, [], 0, '', None])
+def test_falsy_values_are_cache_hits(based_db, empty):
+    """ ``if not res`` used to treat a cached {} as a miss: an empty
+    /rewards/stars was re-read once per AKUser built on diesel_gym. """
+    db = based_db
+    db['/rewards/stars'] = empty
+    db.clear_cache()
+    calls = _count_get_raw(db)
+
+    for _ in range(5):
+        assert db['/rewards/stars'] == empty
+
+    assert len(calls) == 1
+    assert db.read('/rewards/stars', reload=True) == empty
+    assert len(calls) == 2
