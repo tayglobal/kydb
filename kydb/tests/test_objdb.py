@@ -145,3 +145,41 @@ def test_multiple(db):
     assert(greeter1.greet() == 'Hello Tony')
     assert(greeter2.greet() == 'Hello Mary')
     assert(greeter3.greet() == 'Hello Jane')
+
+
+@pytest.mark.parametrize('url', [
+    'memory://dbobj_mismatch',
+    'memory://dbobj_mismatch_base/prefix',
+    'memory://dbobj_mismatch_union1;memory://dbobj_mismatch_union2',
+    'memory://dbobj_mismatch_cache|memory://dbobj_mismatch_persist',
+])
+@pytest.mark.parametrize('use_set', [False, True])
+def test_mismatched_key_does_not_write(url, use_set):
+    db = kydb.connect(url)
+    db.upload_objdb_config(DBOBJ_CONFIG)
+    db['/foo'] = 'original foo'
+    db['/bar'] = 'original bar'
+    obj = db.new('Greeter', '/foo', name='Jane')
+
+    with pytest.raises(DbObjException, match='key'):
+        if use_set:
+            db.set('/bar', obj)
+        else:
+            db['/bar'] = obj
+
+    assert db['/foo'] == 'original foo'
+    assert db['/bar'] == 'original bar'
+    assert db.read('/foo', reload=True) == 'original foo'
+    assert db.read('/bar', reload=True) == 'original bar'
+
+
+@pytest.mark.parametrize('obj_key, write_key', [
+    ('foo', '/foo'),
+    ('/foo', 'foo'),
+])
+def test_equivalent_key_spellings(obj_key, write_key):
+    db = kydb.connect('memory://dbobj_equivalent/prefix')
+    db.upload_objdb_config(DBOBJ_CONFIG)
+    obj = db.new('Greeter', obj_key, name='Jane')
+    db[write_key] = obj
+    assert db.read(write_key, reload=True).name() == 'Jane'

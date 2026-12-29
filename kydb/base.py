@@ -4,7 +4,7 @@ from typing import Tuple
 import os
 from .objdb import ObjDBMixin
 from .cache_context import cache_context
-from .exceptions import IndexNotSupported
+from .exceptions import DbObjException, IndexNotSupported
 from .interface import KYDBInterface
 from typing import Optional
 import yaml
@@ -311,9 +311,15 @@ class BaseDB(ObjDBMixin, KYDBInterface):
         index = self._validate_index(index)
 
         path = self._get_full_path(key)
+        is_dbobj = self.is_dbobj(value)
+        if is_dbobj and path != self._get_full_path(value.key):
+            raise DbObjException(
+                f"Cannot write DbObj with key {value.key!r} to {key!r}; "
+                "use obj.write() or its own key")
+
         self._cache[path] = value
 
-        if self.is_dbobj(value):
+        if is_dbobj:
             # write_dbobj has its own serialisation path (the object's
             # stored dict plus the metadata to rebuild it), so the index
             # is threaded through it rather than through _serialise.
