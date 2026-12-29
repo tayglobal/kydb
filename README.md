@@ -300,15 +300,19 @@ greeter.greet()                    # 'Hello Jane'
 greeter.get_stored_dict()          # {'name': 'Jane'} — only `name` persists
 ```
 
-Persist it and read it back; `greet_count` resets because it was never
-stored:
+Persist it at its own key with `write()` and read it back; `greet_count`
+resets because it was never stored:
 
 ```python
-db[key] = greeter
+greeter.write()
 
 db.read(key, reload=True).greet_count   # 0
 db.read(key, reload=True).name()        # 'Jane'
 ```
+
+Assigning at the object's own key (`db[greeter.key] = greeter`) is also
+supported. Assigning a DbObj to a different key raises `DbObjException`
+rather than silently writing to its original key.
 
 ## Secured Redis
 

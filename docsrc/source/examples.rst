@@ -174,11 +174,13 @@ However we want to persist only ``name``. we can check that is the case.
 
     greeter.get_stored_dict() # returns {'name': 'Mary'}
     
-Now let's persist it and read it back.
+Now let's persist it at its own key using ``write()`` and read it back.
+Assigning with ``db[greeter.key] = greeter`` is equivalent; assigning the
+object to a different key raises ``DbObjException``.
 
 ::
 
-    db[key] = greeter
+    greeter.write()
     
     # read it back, dictionary format:
     mary = db[key]
